@@ -1,0 +1,35 @@
+<div id="anthropic_compatible_settings" class="anthropic-compatible-settings">
+    <div class="anthropic-compatible-heading">
+        <h4>Anthropic API mode</h4>
+        <span id="anthropic_compatible_badge" class="anthropic-compatible-badge">Official</span>
+    </div>
+    <div class="anthropic-compatible-modes" role="group" aria-label="Anthropic API mode">
+        <button id="anthropic_mode_official" class="menu_button" type="button">
+            <i class="fa-solid fa-building-columns" aria-hidden="true"></i>
+            <span>Official</span>
+        </button>
+        <button id="anthropic_mode_compatible" class="menu_button" type="button">
+            <i class="fa-solid fa-plug" aria-hidden="true"></i>
+            <span>Compatible</span>
+        </button>
+    </div>
+    <div id="anthropic_compatible_fields">
+        <label for="anthropic_compatible_base_url">Base URL</label>
+        <input id="anthropic_compatible_base_url" class="text_pole" type="url" inputmode="url" placeholder="https://example.com/v1" autocomplete="off">
+        <small>The native Anthropic client appends <code>/messages</code> automatically.</small>
+
+        <label for="anthropic_compatible_api_key">API key</label>
+        <div class="anthropic-compatible-secret">
+            <input id="anthropic_compatible_api_key" class="text_pole" type="password" autocomplete="off">
+            <button id="anthropic_compatible_api_key_show" class="menu_button fa-solid fa-eye-slash fa-fw" type="button" title="Show API key" aria-label="Show API key"></button>
+        </div>
+
+        <label for="anthropic_compatible_model">Model ID</label>
+        <div class="anthropic-compatible-model-row">
+            <input id="anthropic_compatible_model" class="text_pole" type="text" list="anthropic_compatible_model_list" placeholder="claude-sonnet-4-5" autocomplete="off">
+            <datalist id="anthropic_compatible_model_list"></datalist>
+            <button id="anthropic_compatible_fetch_models" class="menu_button fa-solid fa-rotate fa-fw" type="button" title="Fetch models" aria-label="Fetch models"></button>
+        </div>
+        <small id="anthropic_compatible_model_status">Enter a model ID or fetch models from the provider.</small>
+    </div>
+</div>

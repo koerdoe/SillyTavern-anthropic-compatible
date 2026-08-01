@@ -1,0 +1,12 @@
+{
+    "display_name": "Anthropic Compatible",
+    "loading_order": 90,
+    "requires": [],
+    "optional": [],
+    "js": "index.js",
+    "css": "style.css",
+    "author": "Koerdoe",
+    "version": "1.0.0",
+    "homePage": "https://github.com/koerdoe/SillyTavern-anthropic-compatible",
+    "auto_update": true
+}
