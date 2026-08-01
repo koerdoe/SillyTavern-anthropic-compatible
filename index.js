@@ -3,27 +3,31 @@ import { extension_settings } from '/scripts/extensions.js';
 import { oai_settings } from '/scripts/openai.js';
 
 const MODULE_NAME = 'anthropic_compatible';
-const MODE_OFFICIAL = 'official';
-const MODE_COMPATIBLE = 'compatible';
+const SOURCE_ID = 'anthropic_compatible';
+const NATIVE_SOURCE = 'claude';
 const DEFAULT_MODEL = 'claude-sonnet-4-5';
 
+let isActive = false;
 let applyingSettings = false;
 
 function getSettings() {
-    extension_settings[MODULE_NAME] ??= {
-        mode: MODE_OFFICIAL,
-        baseUrl: '',
-        model: DEFAULT_MODEL,
-        models: [],
-        officialModel: '',
-    };
-
+    extension_settings[MODULE_NAME] ??= {};
     const settings = extension_settings[MODULE_NAME];
-    settings.mode = settings.mode === MODE_COMPATIBLE ? MODE_COMPATIBLE : MODE_OFFICIAL;
+    const legacyCompatible = settings.mode === 'compatible';
+
+    // Migrate the original in-form mode switch settings.
+    settings.selected = Boolean(settings.selected ?? legacyCompatible);
     settings.baseUrl = String(settings.baseUrl || '');
+    settings.apiKey = String(settings.apiKey ?? (legacyCompatible ? oai_settings.proxy_password : '') ?? '');
     settings.model = String(settings.model || DEFAULT_MODEL);
     settings.models = Array.isArray(settings.models) ? settings.models.map(String).filter(Boolean) : [];
-    settings.officialModel = String(settings.officialModel || '');
+    settings.nativeConnection ??= legacyCompatible ? {
+        reverseProxy: '',
+        proxyPassword: '',
+        claudeModel: String(settings.officialModel || DEFAULT_MODEL),
+    } : null;
+    delete settings.mode;
+    delete settings.officialModel;
     return settings;
 }
 
@@ -43,19 +47,23 @@ function ensureModelOption(model) {
 
     const select = $('#model_claude_select');
     const existing = select.find('option').filter((_, option) => option.value === model);
-    if (existing.length) {
-        return;
+    if (!existing.length) {
+        select.append($('<option>', {
+            value: model,
+            text: `${model} (compatible)`,
+            'data-anthropic-compatible-model': 'true',
+        }));
     }
-
-    select.append($('<option>', {
-        value: model,
-        text: `${model} (compatible)`,
-        'data-anthropic-compatible': 'true',
-    }));
 }
 
-function removeCompatibleModelOptions(exceptModel = '') {
-    $('#model_claude_select option[data-anthropic-compatible="true"]').filter((_, option) => option.value !== exceptModel).remove();
+function removeCompatibleModelOptions() {
+    $('#model_claude_select option[data-anthropic-compatible-model="true"]').remove();
+}
+
+function removeRestoredModelOptions(exceptModel = '') {
+    $('#model_claude_select option[data-anthropic-compatible-restored="true"]')
+        .filter((_, option) => option.value !== exceptModel)
+        .remove();
 }
 
 function renderModelList() {
@@ -67,41 +75,151 @@ function renderModelList() {
         list.append($('<option>', { value: model }));
     }
 
-    if (models.length) {
-        $('#anthropic_compatible_model_status').text(`${models.length} models available. You can also enter a custom model ID.`);
+    $('#anthropic_compatible_model_status').text(models.length
+        ? `${models.length} models available. You can also enter a custom model ID.`
+        : 'Enter a model ID or fetch models from the provider.');
+}
+
+function renderState() {
+    const settings = getSettings();
+    $('#claude_form').toggleClass('anthropic-compatible-active', isActive);
+    $('#openai_reverse_proxy').closest('.inline-drawer').toggleClass('anthropic-compatible-hidden', isActive);
+    $('#ReverseProxyWarningMessage').toggleClass('anthropic-compatible-hidden', isActive);
+    $('#anthropic_compatible_base_url').val(settings.baseUrl);
+    $('#anthropic_compatible_api_key').val(settings.apiKey);
+    $('#anthropic_compatible_model').val(settings.model);
+    renderModelList();
+}
+
+function captureNativeConnection() {
+    const settings = getSettings();
+    const claudeModel = String(oai_settings.claude_model || $('#model_claude_select').val() || DEFAULT_MODEL);
+    removeRestoredModelOptions(claudeModel);
+    settings.nativeConnection = {
+        reverseProxy: String(oai_settings.reverse_proxy || $('#openai_reverse_proxy').val() || ''),
+        proxyPassword: String(oai_settings.proxy_password || $('#openai_proxy_password').val() || ''),
+        claudeModel,
+    };
+}
+
+function applyCompatibleConnection() {
+    const settings = getSettings();
+    removeCompatibleModelOptions();
+    ensureModelOption(settings.model);
+    setNativeInput('#openai_reverse_proxy', settings.baseUrl);
+    setNativeInput('#openai_proxy_password', settings.apiKey);
+    setNativeInput('#model_claude_select', settings.model, 'change');
+}
+
+function restoreNativeConnection() {
+    const native = getSettings().nativeConnection;
+    if (!native) {
+        setNativeInput('#openai_reverse_proxy', '');
+        setNativeInput('#openai_proxy_password', '');
+        removeCompatibleModelOptions();
+        removeRestoredModelOptions();
+        return;
     }
+
+    setNativeInput('#openai_reverse_proxy', native.reverseProxy);
+    setNativeInput('#openai_proxy_password', native.proxyPassword);
+    removeCompatibleModelOptions();
+    removeRestoredModelOptions(native.claudeModel);
+    if (!$('#model_claude_select option').filter((_, option) => option.value === native.claudeModel).length) {
+        $('#model_claude_select').append($('<option>', {
+            value: native.claudeModel,
+            text: native.claudeModel,
+            'data-anthropic-compatible-restored': 'true',
+        }));
+    }
+    setNativeInput('#model_claude_select', native.claudeModel, 'change');
+}
+
+function enterCompatibleSource({ capture = true } = {}) {
+    const settings = getSettings();
+    if (capture && !isActive) {
+        captureNativeConnection();
+    }
+
+    settings.selected = true;
+    isActive = true;
+    applyingSettings = true;
+    try {
+        applyCompatibleConnection();
+        renderState();
+    } finally {
+        applyingSettings = false;
+    }
+    saveSettingsDebounced();
+}
+
+function leaveCompatibleSource() {
+    if (!isActive) {
+        getSettings().selected = false;
+        return;
+    }
+
+    const settings = getSettings();
+    settings.selected = false;
+    isActive = false;
+    applyingSettings = true;
+    try {
+        restoreNativeConnection();
+        renderState();
+    } finally {
+        applyingSettings = false;
+    }
+    saveSettingsDebounced();
+}
+
+function addSourceOption() {
+    const source = document.querySelector('#chat_completion_source');
+    if (!source || source.querySelector(`option[value="${SOURCE_ID}"]`)) {
+        return;
+    }
+
+    const claudeOption = source.querySelector('option[value="claude"]');
+    const option = new Option('Anthropic Compatible', SOURCE_ID);
+    option.dataset.anthropicCompatible = 'true';
+    claudeOption?.after(option);
+
+    // SillyTavern must see "claude" while handling the event so all native
+    // Claude request, preset, tokenizer, and streaming branches stay active.
+    source.addEventListener('change', () => {
+        const selected = source.options[source.selectedIndex];
+        if (selected?.dataset.anthropicCompatible === 'true') {
+            enterCompatibleSource();
+            selected.value = NATIVE_SOURCE;
+            queueMicrotask(() => {
+                selected.value = SOURCE_ID;
+                selected.selected = true;
+            });
+        } else {
+            leaveCompatibleSource();
+        }
+    }, true);
 }
 
 function extractModels(payload) {
     const source = Array.isArray(payload) ? payload : (payload?.data ?? payload?.models ?? []);
-    if (!Array.isArray(source)) {
-        return [];
-    }
-
-    return source
-        .map(model => typeof model === 'string' ? model : (model?.id ?? model?.name))
-        .map(String)
-        .filter(Boolean);
+    return Array.isArray(source)
+        ? source.map(model => typeof model === 'string' ? model : (model?.id ?? model?.name)).map(String).filter(Boolean)
+        : [];
 }
 
 async function fetchModels() {
     const settings = getSettings();
     const baseUrl = String($('#anthropic_compatible_base_url').val() || settings.baseUrl).trim().replace(/\/+$/, '');
-    const apiKey = String($('#anthropic_compatible_api_key').val() || $('#openai_proxy_password').val() || oai_settings.proxy_password || '');
+    const apiKey = String($('#anthropic_compatible_api_key').val() || settings.apiKey);
 
-    if (!baseUrl) {
-        toastr.warning('Enter the Anthropic-compatible Base URL first.');
-        return;
-    }
-
-    if (!apiKey) {
-        toastr.warning('Enter the API key first.');
+    if (!baseUrl || !apiKey) {
+        toastr.warning('Enter the Base URL and API key first.');
         return;
     }
 
     settings.baseUrl = baseUrl;
-    setNativeInput('#openai_reverse_proxy', baseUrl);
-    setNativeInput('#openai_proxy_password', apiKey);
+    settings.apiKey = apiKey;
+    applyCompatibleConnection();
 
     const button = $('#anthropic_compatible_fetch_models');
     button.prop('disabled', true).addClass('fa-spin');
@@ -111,10 +229,7 @@ async function fetchModels() {
         const response = await fetch('/api/plugins/anthropic-compatible/models', {
             method: 'POST',
             headers: getRequestHeaders(),
-            body: JSON.stringify({
-                base_url: baseUrl,
-                api_key: apiKey,
-            }),
+            body: JSON.stringify({ base_url: baseUrl, api_key: apiKey }),
             cache: 'no-cache',
         });
         const payload = await response.json().catch(() => ({}));
@@ -134,105 +249,28 @@ async function fetchModels() {
     } catch (error) {
         console.error('Failed to fetch Anthropic-compatible models:', error);
         $('#anthropic_compatible_model_status').text('Model fetch failed. You can still enter a model ID manually.');
-        const message = error.message || 'Failed to fetch models.';
-        const pluginHint = /not found|404/i.test(message)
-            ? ' Enable server plugins in config.yaml and restart SillyTavern. Manual model entry is still available.'
+        const pluginHint = /not found|404/i.test(error.message || '')
+            ? ' Enable server plugins in config.yaml and restart SillyTavern.'
             : '';
-        toastr.error(`${message}${pluginHint}`);
+        toastr.error(`${error.message || 'Failed to fetch models.'}${pluginHint}`);
     } finally {
         button.prop('disabled', false).removeClass('fa-spin');
     }
 }
 
-function applyCompatibleConnection() {
-    const settings = getSettings();
-    ensureModelOption(settings.model);
-    setNativeInput('#openai_reverse_proxy', settings.baseUrl);
-    setNativeInput('#openai_proxy_password', String($('#anthropic_compatible_api_key').val() || oai_settings.proxy_password || ''));
-    setNativeInput('#model_claude_select', settings.model, 'change');
-}
-
-function applyOfficialConnection() {
-    const settings = getSettings();
-    setNativeInput('#openai_reverse_proxy', '');
-
-    const model = settings.officialModel || DEFAULT_MODEL;
-    setNativeInput('#model_claude_select', model, 'change');
-    removeCompatibleModelOptions();
-}
-
-function renderState() {
-    const settings = getSettings();
-    const compatible = settings.mode === MODE_COMPATIBLE;
-
-    $('#anthropic_mode_official').toggleClass('active', !compatible).attr('aria-pressed', String(!compatible));
-    $('#anthropic_mode_compatible').toggleClass('active', compatible).attr('aria-pressed', String(compatible));
-    $('#anthropic_compatible_fields').toggle(compatible);
-    $('#anthropic_compatible_badge').text(compatible ? 'Compatible' : 'Official');
-    $('#anthropic_compatible_base_url').val(settings.baseUrl);
-    $('#anthropic_compatible_model').val(settings.model);
-    renderModelList();
-
-    if (compatible) {
-        $('#anthropic_compatible_api_key').val(String($('#openai_proxy_password').val() || oai_settings.proxy_password || ''));
-    } else {
-        $('#anthropic_compatible_api_key').val('');
-    }
-}
-
-function setMode(mode) {
-    const settings = getSettings();
-    if (settings.mode === mode) {
-        return;
-    }
-
-    if (mode === MODE_COMPATIBLE) {
-        settings.officialModel = String(oai_settings.claude_model || $('#model_claude_select').val() || DEFAULT_MODEL);
-        settings.mode = MODE_COMPATIBLE;
-        applyCompatibleConnection();
-    } else {
-        settings.baseUrl = String($('#anthropic_compatible_base_url').val() || settings.baseUrl);
-        settings.model = String($('#anthropic_compatible_model').val() || settings.model);
-        settings.mode = MODE_OFFICIAL;
-        applyOfficialConnection();
-    }
-
-    renderState();
-    saveSettingsDebounced();
-}
-
 function bindEvents() {
-    $('#anthropic_mode_official').on('click', () => setMode(MODE_OFFICIAL));
-    $('#anthropic_mode_compatible').on('click', () => setMode(MODE_COMPATIBLE));
-
     $('#anthropic_compatible_base_url').on('input', function () {
         const settings = getSettings();
         settings.baseUrl = String($(this).val()).trim().replace(/\/+$/, '');
-        setNativeInput('#openai_reverse_proxy', settings.baseUrl);
+        if (isActive) setNativeInput('#openai_reverse_proxy', settings.baseUrl);
         saveSettingsDebounced();
     });
 
     $('#anthropic_compatible_api_key').on('input', function () {
-        setNativeInput('#openai_proxy_password', String($(this).val()));
-    });
-
-    $('#openai_reverse_proxy').on('input.anthropic-compatible', function () {
         const settings = getSettings();
-        if (settings.mode !== MODE_COMPATIBLE || applyingSettings) {
-            return;
-        }
-
-        settings.baseUrl = String($(this).val() || '');
-        $('#anthropic_compatible_base_url').val(settings.baseUrl);
+        settings.apiKey = String($(this).val());
+        if (isActive) setNativeInput('#openai_proxy_password', settings.apiKey);
         saveSettingsDebounced();
-    });
-
-    $('#openai_proxy_password').on('input.anthropic-compatible', function () {
-        if (getSettings().mode !== MODE_COMPATIBLE || applyingSettings) {
-            return;
-        }
-
-        $('#anthropic_compatible_api_key').val(String($(this).val() || ''));
     });
 
     $('#anthropic_compatible_api_key_show').on('click', function () {
@@ -251,26 +289,22 @@ function bindEvents() {
     $('#anthropic_compatible_model').on('input', function () {
         const settings = getSettings();
         settings.model = String($(this).val()).trim();
-        removeCompatibleModelOptions(settings.model);
-        ensureModelOption(settings.model);
-        setNativeInput('#model_claude_select', settings.model, 'change');
+        if (isActive) {
+            removeCompatibleModelOptions();
+            ensureModelOption(settings.model);
+            setNativeInput('#model_claude_select', settings.model, 'change');
+        }
         saveSettingsDebounced();
     });
 
     $('#model_claude_select').on('change.anthropic-compatible', function () {
-        if (applyingSettings) {
-            return;
-        }
-
-        const settings = getSettings();
+        if (!isActive || applyingSettings) return;
         const model = String($(this).val() || '');
-        if (settings.mode === MODE_COMPATIBLE) {
-            settings.model = model || settings.model;
-            $('#anthropic_compatible_model').val(settings.model);
-        } else if (model) {
-            settings.officialModel = model;
+        if (model) {
+            getSettings().model = model;
+            $('#anthropic_compatible_model').val(model);
+            saveSettingsDebounced();
         }
-        saveSettingsDebounced();
     });
 }
 
@@ -279,24 +313,23 @@ async function init() {
         return;
     }
 
-    const templateUrl = new URL('./settings.html', import.meta.url);
-    const templateResponse = await fetch(templateUrl);
+    const templateResponse = await fetch(new URL('./settings.html', import.meta.url));
     if (!templateResponse.ok) {
         throw new Error(`Failed to load Anthropic Compatible settings: ${templateResponse.statusText}`);
     }
 
-    const html = await templateResponse.text();
-    $('#claude_form').prepend(html);
+    $('#claude_form').prepend(await templateResponse.text());
+    addSourceOption();
     bindEvents();
 
-    applyingSettings = true;
-    try {
-        if (getSettings().mode === MODE_COMPATIBLE) {
-            applyCompatibleConnection();
-        }
+    const settings = getSettings();
+    if (settings.selected && oai_settings.chat_completion_source === NATIVE_SOURCE) {
+        enterCompatibleSource({ capture: false });
+        const option = document.querySelector(`#chat_completion_source option[value="${SOURCE_ID}"]`);
+        if (option) option.selected = true;
+    } else {
+        settings.selected = false;
         renderState();
-    } finally {
-        applyingSettings = false;
     }
 }
 

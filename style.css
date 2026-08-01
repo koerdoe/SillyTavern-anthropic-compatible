@@ -1,82 +1,46 @@
 .anthropic-compatible-settings {
-    margin: 10px 0;
-    padding: 10px 0;
-    border-top: 1px solid var(--SmartThemeBorderColor);
-    border-bottom: 1px solid var(--SmartThemeBorderColor);
-}
-
-.anthropic-compatible-heading,
-.anthropic-compatible-modes,
-.anthropic-compatible-secret,
-.anthropic-compatible-model-row {
-    display: flex;
-    align-items: center;
-}
-
-.anthropic-compatible-heading {
-    justify-content: space-between;
-    gap: 8px;
-}
-
-.anthropic-compatible-heading h4 {
-    margin: 0;
-}
-
-.anthropic-compatible-badge {
-    padding: 2px 7px;
-    border: 1px solid var(--SmartThemeBorderColor);
-    border-radius: 4px;
-    font-size: 0.85em;
-}
-
-.anthropic-compatible-modes {
+    display: none;
     gap: 6px;
-    margin: 8px 0 10px;
 }
 
-.anthropic-compatible-modes .menu_button {
-    flex: 1;
-    justify-content: center;
-    gap: 6px;
-    min-height: 34px;
+.anthropic-compatible-hidden {
+    display: none !important;
 }
 
-.anthropic-compatible-modes .menu_button.active {
-    border-color: var(--SmartThemeQuoteColor);
-    color: var(--SmartThemeQuoteColor);
+#claude_form.anthropic-compatible-active > :not(#anthropic_compatible_settings) {
+    display: none;
 }
 
-#anthropic_compatible_fields {
+#claude_form.anthropic-compatible-active .anthropic-compatible-settings {
     display: grid;
-    gap: 6px;
 }
 
-#anthropic_compatible_fields label {
-    margin-top: 4px;
+.anthropic-compatible-settings h4 {
+    margin: 0 0 4px;
+}
+
+.anthropic-compatible-settings label {
+    margin-top: 6px;
     font-weight: 600;
 }
 
-#anthropic_compatible_fields small {
+.anthropic-compatible-settings small {
     opacity: 0.8;
 }
 
-.anthropic-compatible-secret {
+.anthropic-compatible-row {
+    display: flex;
+    align-items: center;
     gap: 6px;
 }
 
-.anthropic-compatible-secret input,
-.anthropic-compatible-model-row input {
+.anthropic-compatible-row input {
     flex: 1;
     min-width: 0;
 }
 
-.anthropic-compatible-secret button,
-.anthropic-compatible-model-row button {
+.anthropic-compatible-row button {
     flex: 0 0 34px;
     width: 34px;
     height: 34px;
-}
-
-.anthropic-compatible-model-row {
-    gap: 6px;
 }

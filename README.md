@@ -1,8 +1,8 @@
 # Anthropic Compatible
 
-Adds an **Official / Compatible** mode switch to SillyTavern's native Claude connection form.
+Adds **Anthropic Compatible** as a separate Chat Completion Source in SillyTavern.
 
-Compatible mode still uses SillyTavern's native Claude request path. This preserves Anthropic message conversion, Claude presets, prompt caching, thinking, tool calling, tokenization, streaming, assistant prefill, and stopping strings while allowing a custom Anthropic-compatible base URL and model ID.
+The new source uses SillyTavern's native Claude request path internally. This preserves Anthropic message conversion, Claude presets, prompt caching, thinking, tool calling, tokenization, streaming, assistant prefill, and stopping strings while keeping the official Claude source and compatible connection settings separate.
 
 ## Installation
 
@@ -22,14 +22,14 @@ Then set `enableServerPlugins: true` in SillyTavern's `config.yaml` and restart 
 
 ## Usage
 
-1. Select **Chat Completion** and choose **Claude** as the source.
-2. In **Anthropic API mode**, select **Compatible**.
+1. Select **Chat Completion** as the API.
+2. Choose **Anthropic Compatible** under **Chat Completion Source**.
 3. Enter the provider base URL without `/messages`, for example `https://provider.example/v1`.
 4. Enter the provider API key and use the refresh button to fetch models from `{baseUrl}/models`.
 5. Pick a fetched model or type any custom model ID in the same field.
 6. Click SillyTavern's normal **Connect** button.
 
-The API key uses SillyTavern's existing reverse-proxy password setting. Official mode clears the compatible endpoint and restores the previously selected official Claude model. The compatible key remains available when switching back, but it is ignored while no compatible endpoint is active.
+Compatible connection settings are stored independently by the extension. Selecting the official **Claude** source restores the previous native Claude endpoint, proxy password, and model.
 
 The feature is split into two independent parts:
 
