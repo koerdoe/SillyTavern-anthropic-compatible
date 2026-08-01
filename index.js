@@ -3,7 +3,6 @@ import { extension_settings } from '/scripts/extensions.js';
 import { oai_settings } from '/scripts/openai.js';
 
 const MODULE_NAME = 'anthropic_compatible';
-const SOURCE_ID = 'anthropic_compatible';
 const NATIVE_SOURCE = 'claude';
 const DEFAULT_MODEL = 'claude-sonnet-4-5';
 
@@ -174,26 +173,21 @@ function leaveCompatibleSource() {
 
 function addSourceOption() {
     const source = document.querySelector('#chat_completion_source');
-    if (!source || source.querySelector(`option[value="${SOURCE_ID}"]`)) {
+    if (!source || source.querySelector('option[data-anthropic-compatible="true"]')) {
         return;
     }
 
     const claudeOption = source.querySelector('option[value="claude"]');
-    const option = new Option('Anthropic Compatible', SOURCE_ID);
+    const option = new Option('Anthropic Compatible', NATIVE_SOURCE);
     option.dataset.anthropicCompatible = 'true';
     claudeOption?.after(option);
 
-    // SillyTavern must see "claude" while handling the event so all native
-    // Claude request, preset, tokenizer, and streaming branches stay active.
+    // Both entries use the native Claude source internally. The data marker
+    // keeps their UI state and connection settings independent.
     source.addEventListener('change', () => {
         const selected = source.options[source.selectedIndex];
         if (selected?.dataset.anthropicCompatible === 'true') {
             enterCompatibleSource();
-            selected.value = NATIVE_SOURCE;
-            queueMicrotask(() => {
-                selected.value = SOURCE_ID;
-                selected.selected = true;
-            });
         } else {
             leaveCompatibleSource();
         }
@@ -325,7 +319,7 @@ async function init() {
     const settings = getSettings();
     if (settings.selected && oai_settings.chat_completion_source === NATIVE_SOURCE) {
         enterCompatibleSource({ capture: false });
-        const option = document.querySelector(`#chat_completion_source option[value="${SOURCE_ID}"]`);
+        const option = document.querySelector('#chat_completion_source option[data-anthropic-compatible="true"]');
         if (option) option.selected = true;
     } else {
         settings.selected = false;
