@@ -12,13 +12,33 @@ Install the frontend extension through SillyTavern's **Extensions > Install exte
 https://github.com/koerdoe/SillyTavern-anthropic-compatible
 ```
 
-To enable model fetching, copy the repository's `server-plugin` directory to:
+To enable model fetching and additional parameters, copy the repository's `server-plugin` directory to:
 
 ```text
 SillyTavern/plugins/anthropic-compatible
 ```
 
-Then set `enableServerPlugins: true` in SillyTavern's `config.yaml` and restart SillyTavern. The server plugin is only required for fetching models; custom model entry and compatible requests work without it.
+Then set `enableServerPlugins: true` in SillyTavern's `config.yaml` and restart SillyTavern. Custom model entry and ordinary compatible requests work without the server plugin. Model fetching and requests with additional parameters require it.
+
+### Server deployment notes
+
+The server plugin must be installed on the same machine and in the same SillyTavern directory as the running `server.js`. Installing the frontend extension in a browser does not install this server-side directory automatically.
+
+For Linux control panels such as aaPanel/BT Panel, use the SillyTavern directory as the working directory and start the existing installation with either:
+
+```sh
+/absolute/path/to/node server.js
+```
+
+or, when npm is available to the panel service:
+
+```sh
+/absolute/path/to/npm start
+```
+
+Using absolute paths avoids differences between the interactive SSH shell and the control panel's restricted `PATH`. Running `npm` is not required on every start when dependencies are already installed; SillyTavern itself and this plugin can be started directly with Node.js.
+
+After restarting, open `/api/plugins/anthropic-compatible/status` on the same SillyTavern origin. A JSON response containing `"enabled": true` confirms that the server plugin loaded. A `404 Not Found` means the running process did not load the plugin; recheck the server-side directory, `enableServerPlugins`, the working directory, and whether the old process was actually replaced.
 
 ## Usage
 
@@ -29,14 +49,22 @@ Then set `enableServerPlugins: true` in SillyTavern's `config.yaml` and restart 
 5. Pick a fetched model or type any custom model ID in the same field.
 6. Click SillyTavern's normal **Connect** button.
 
+Use **Additional Parameters** to customize the final Anthropic Messages API request with the same YAML formats as SillyTavern's Custom (OpenAI-compatible) source:
+
+- **Include Body Parameters** adds or overrides top-level request body fields.
+- **Exclude Body Parameters** removes top-level request body fields.
+- **Include Request Headers** adds or overrides upstream request headers.
+
+When all three fields are empty, requests continue to go directly to the configured provider. When any field is configured, the native Claude request is sent through the server plugin's localhost-only proxy so the parameters can be applied after SillyTavern performs its Anthropic message conversion. Hop-by-hop headers such as `Host` and `Content-Length` are ignored.
+
 Compatible connection settings are stored independently by the extension. Selecting the official **Claude** source restores the previous native Claude endpoint, proxy password, and model.
 
 The feature is split into two independent parts:
 
 - The repository root provides the settings interface and compatible connection mode.
-- `server-plugin` provides the model-list request route and is installed separately under SillyTavern's `plugins` directory.
+- `server-plugin` provides model discovery and the localhost-only additional-parameters proxy. It is installed separately under SillyTavern's `plugins` directory.
 
-No SillyTavern core source files need to be modified. If server plugins are disabled, connection and custom model entry still work; only the refresh-model button is unavailable.
+No SillyTavern core source files need to be modified. If server plugins are disabled, direct connection and custom model entry still work; model fetching and additional parameters are unavailable.
 
 ## Provider requirements
 

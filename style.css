@@ -44,3 +44,12 @@
     width: 34px;
     height: 34px;
 }
+
+.anthropic-compatible-parameters-button {
+    justify-self: start;
+    margin-top: 8px;
+}
+
+.anthropic-compatible-parameters-button.anthropic-compatible-configured {
+    color: var(--SmartThemeQuoteColor);
+}

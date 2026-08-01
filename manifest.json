@@ -6,7 +6,7 @@
     "js": "index.js",
     "css": "style.css",
     "author": "Koerdoe",
-    "version": "1.1.1",
+    "version": "1.2.0",
     "homePage": "https://github.com/koerdoe/SillyTavern-anthropic-compatible",
     "auto_update": true
 }

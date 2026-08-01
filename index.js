@@ -1,6 +1,9 @@
 import { eventSource, event_types, getRequestHeaders, saveSettingsDebounced } from '/script.js';
 import { extension_settings } from '/scripts/extensions.js';
 import { oai_settings } from '/scripts/openai.js';
+import { callGenericPopup, POPUP_TYPE } from '/scripts/popup.js';
+import { renderTemplateAsync } from '/scripts/templates.js';
+import { uuidv4 } from '/scripts/utils.js';
 
 const MODULE_NAME = 'anthropic_compatible';
 const NATIVE_SOURCE = 'claude';
@@ -8,6 +11,9 @@ const DEFAULT_MODEL = 'claude-sonnet-4-5';
 
 let isActive = false;
 let applyingSettings = false;
+let proxyUrl = '';
+let proxyRegistrationTimer;
+let proxyRegistrationId = 0;
 
 function getSettings() {
     extension_settings[MODULE_NAME] ??= {};
@@ -20,6 +26,10 @@ function getSettings() {
     settings.apiKey = String(settings.apiKey ?? (legacyCompatible ? oai_settings.proxy_password : '') ?? '');
     settings.model = String(settings.model || DEFAULT_MODEL);
     settings.models = Array.isArray(settings.models) ? settings.models.map(String).filter(Boolean) : [];
+    settings.includeBody = String(settings.includeBody || '');
+    settings.excludeBody = String(settings.excludeBody || '');
+    settings.includeHeaders = String(settings.includeHeaders || '');
+    settings.connectionToken = String(settings.connectionToken || uuidv4());
     settings.nativeConnection ??= legacyCompatible ? {
         reverseProxy: '',
         proxyPassword: '',
@@ -28,6 +38,14 @@ function getSettings() {
     delete settings.mode;
     delete settings.officialModel;
     return settings;
+}
+
+function hasAdditionalParameters(settings = getSettings()) {
+    return Boolean(settings.includeBody.trim() || settings.excludeBody.trim() || settings.includeHeaders.trim());
+}
+
+function getProxyFallbackUrl() {
+    return 'http://127.0.0.1:1/proxy';
 }
 
 function setNativeInput(selector, value, eventName = 'input') {
@@ -87,6 +105,9 @@ function renderState() {
     $('#anthropic_compatible_base_url').val(settings.baseUrl);
     $('#anthropic_compatible_api_key').val(settings.apiKey);
     $('#anthropic_compatible_model').val(settings.model);
+    $('#anthropic_compatible_additional_parameters')
+        .toggleClass('anthropic-compatible-configured', hasAdditionalParameters(settings))
+        .attr('title', hasAdditionalParameters(settings) ? 'Additional parameters configured' : 'Additional parameters');
     renderModelList();
 }
 
@@ -105,9 +126,62 @@ function applyCompatibleConnection() {
     const settings = getSettings();
     removeCompatibleModelOptions();
     ensureModelOption(settings.model);
-    setNativeInput('#openai_reverse_proxy', settings.baseUrl);
-    setNativeInput('#openai_proxy_password', settings.apiKey);
+    const useProxy = hasAdditionalParameters(settings);
+    setNativeInput('#openai_reverse_proxy', useProxy ? (proxyUrl || getProxyFallbackUrl()) : settings.baseUrl);
+    setNativeInput('#openai_proxy_password', useProxy ? settings.connectionToken : settings.apiKey);
     setNativeInput('#model_claude_select', settings.model, 'change');
+}
+
+async function registerProxyConfig({ quiet = false } = {}) {
+    const settings = getSettings();
+    const registrationId = ++proxyRegistrationId;
+
+    if (!hasAdditionalParameters(settings)) {
+        proxyUrl = '';
+        if (isActive) applyCompatibleConnection();
+        renderState();
+        return true;
+    }
+
+    try {
+        const response = await fetch('/api/plugins/anthropic-compatible/config', {
+            method: 'POST',
+            headers: getRequestHeaders(),
+            body: JSON.stringify({
+                token: settings.connectionToken,
+                base_url: settings.baseUrl,
+                api_key: settings.apiKey,
+                include_body: settings.includeBody,
+                exclude_body: settings.excludeBody,
+                include_headers: settings.includeHeaders,
+            }),
+            cache: 'no-cache',
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) {
+            throw new Error(payload?.message || response.statusText || 'Failed to configure the request proxy.');
+        }
+
+        if (registrationId !== proxyRegistrationId) return false;
+        proxyUrl = String(payload.proxy_url || '').replace(/\/+$/, '');
+        if (!proxyUrl) throw new Error('The server plugin returned an invalid proxy address.');
+        if (isActive) applyCompatibleConnection();
+        return true;
+    } catch (error) {
+        if (registrationId !== proxyRegistrationId) return false;
+        proxyUrl = '';
+        if (isActive) applyCompatibleConnection();
+        console.error('Failed to configure Anthropic-compatible additional parameters:', error);
+        if (!quiet) {
+            toastr.error(`${error.message || 'Failed to configure additional parameters.'} Enable or update the server plugin, then restart SillyTavern.`);
+        }
+        return false;
+    }
+}
+
+function scheduleProxyRegistration() {
+    clearTimeout(proxyRegistrationTimer);
+    proxyRegistrationTimer = setTimeout(() => registerProxyConfig({ quiet: true }), 300);
 }
 
 function restoreNativeConnection() {
@@ -150,6 +224,7 @@ function enterCompatibleSource({ capture = true } = {}) {
         applyingSettings = false;
     }
     saveSettingsDebounced();
+    registerProxyConfig({ quiet: true });
 }
 
 function leaveCompatibleSource() {
@@ -252,18 +327,48 @@ async function fetchModels() {
     }
 }
 
+async function showAdditionalParameters() {
+    const settings = getSettings();
+    const template = $(await renderTemplateAsync('customEndpointAdditionalParameters'));
+
+    template.find('#custom_include_body').val(settings.includeBody).on('input', function () {
+        settings.includeBody = String($(this).val());
+        saveSettingsDebounced();
+        renderState();
+        scheduleProxyRegistration();
+    });
+    template.find('#custom_exclude_body').val(settings.excludeBody).on('input', function () {
+        settings.excludeBody = String($(this).val());
+        saveSettingsDebounced();
+        renderState();
+        scheduleProxyRegistration();
+    });
+    template.find('#custom_include_headers').val(settings.includeHeaders).on('input', function () {
+        settings.includeHeaders = String($(this).val());
+        saveSettingsDebounced();
+        renderState();
+        scheduleProxyRegistration();
+    });
+
+    await callGenericPopup(template, POPUP_TYPE.TEXT, '', { wide: true, large: true });
+    clearTimeout(proxyRegistrationTimer);
+    await registerProxyConfig();
+}
+
 function bindEvents() {
     $('#anthropic_compatible_base_url').on('input', function () {
         const settings = getSettings();
         settings.baseUrl = String($(this).val()).trim().replace(/\/+$/, '');
-        if (isActive) setNativeInput('#openai_reverse_proxy', settings.baseUrl);
+        if (isActive) applyCompatibleConnection();
+        if (hasAdditionalParameters(settings)) scheduleProxyRegistration();
         saveSettingsDebounced();
     });
 
     $('#anthropic_compatible_api_key').on('input', function () {
         const settings = getSettings();
         settings.apiKey = String($(this).val());
-        if (isActive) setNativeInput('#openai_proxy_password', settings.apiKey);
+        if (isActive) applyCompatibleConnection();
+        if (hasAdditionalParameters(settings)) scheduleProxyRegistration();
         saveSettingsDebounced();
     });
 
@@ -279,6 +384,7 @@ function bindEvents() {
     });
 
     $('#anthropic_compatible_fetch_models').on('click', fetchModels);
+    $('#anthropic_compatible_additional_parameters').on('click', showAdditionalParameters);
 
     $('#anthropic_compatible_model').on('input', function () {
         const settings = getSettings();
