@@ -1,5 +1,7 @@
 # Anthropic Compatible
 
+English | [简体中文](README.zh-CN.md)
+
 Adds **Anthropic Compatible** as a separate Chat Completion Source in SillyTavern.
 
 The new source uses SillyTavern's native Claude request path internally. This preserves Anthropic message conversion, Claude presets, prompt caching, thinking, tool calling, tokenization, streaming, assistant prefill, and stopping strings while keeping the official Claude source and compatible connection settings separate.
@@ -12,17 +14,19 @@ Install the frontend extension through SillyTavern's **Extensions > Install exte
 https://github.com/koerdoe/SillyTavern-anthropic-compatible
 ```
 
-To enable model fetching and additional parameters, copy the repository's `server-plugin` directory to:
+To enable model fetching and additional parameters, install the same Git repository as a SillyTavern server plugin. From the SillyTavern directory, run:
 
-```text
-SillyTavern/plugins/anthropic-compatible
+```sh
+git clone https://github.com/koerdoe/SillyTavern-anthropic-compatible.git plugins/anthropic-compatible
 ```
+
+The repository root is both a frontend extension and a valid server plugin package. SillyTavern loads `server-plugin/index.js` through the root `package.json` when the repository is installed under `plugins/anthropic-compatible`.
 
 Then set `enableServerPlugins: true` in SillyTavern's `config.yaml` and restart SillyTavern. Custom model entry and ordinary compatible requests work without the server plugin. Model fetching and requests with additional parameters require it.
 
 ### Server deployment notes
 
-The server plugin must be installed on the same machine and in the same SillyTavern directory as the running `server.js`. Installing the frontend extension in a browser does not install this server-side directory automatically.
+The server plugin must be installed on the same machine and in the same SillyTavern directory as the running `server.js`. SillyTavern intentionally keeps frontend extensions and server plugins in separate directories: the in-app Git installer installs the frontend copy, while the command above installs the server copy from the same repository. No file copying or separate server-plugin repository is required.
 
 For Linux control panels such as aaPanel/BT Panel, use the SillyTavern directory as the working directory and start the existing installation with either:
 
@@ -62,7 +66,7 @@ Compatible connection settings are stored independently by the extension. Select
 The feature is split into two independent parts:
 
 - The repository root provides the settings interface and compatible connection mode.
-- `server-plugin` provides model discovery and the localhost-only additional-parameters proxy. It is installed separately under SillyTavern's `plugins` directory.
+- `server-plugin` provides model discovery and the localhost-only additional-parameters proxy. The repository root package exposes it when the same Git URL is cloned under SillyTavern's `plugins` directory.
 
 No SillyTavern core source files need to be modified. If server plugins are disabled, direct connection and custom model entry still work; model fetching and additional parameters are unavailable.
 

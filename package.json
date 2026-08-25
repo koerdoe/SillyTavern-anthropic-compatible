@@ -1,0 +1,7 @@
+{
+    "name": "sillytavern-anthropic-compatible",
+    "version": "1.2.1",
+    "private": true,
+    "type": "module",
+    "main": "server-plugin/index.js"
+}
